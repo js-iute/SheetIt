@@ -58,7 +58,7 @@
 </head>
 <body>
 <div id="app">
-  <input type="file" id="midi-input" accept=".mid,.midi,audio/midi,audio/x-midi" style="display:none;" />
+  <input type="file" id="midi-input" accept="*/*" style="display:none;" />
   <div id="toast">Ready</div>
   <div id="stage-viewport">
     <div id="hud-top">
@@ -213,7 +213,7 @@ function shareMidi(){if(!measures.flat().length){showToast('Play some notes firs
 document.getElementById('btn-share-midi').addEventListener('click',shareMidi);document.getElementById('btn-menu-midi').addEventListener('click',shareMidi);
 const midiInput=document.getElementById('midi-input');document.getElementById('btn-load-midi').addEventListener('click',()=>{synth.init();midiInput.click();});document.getElementById('btn-menu-import').addEventListener('click',()=>{synth.init();midiInput.click();});
 document.getElementById('btn-stop-midi').addEventListener('click',()=>{midiPlayer.active=false;document.getElementById('btn-stop-midi').style.display='none';});
-midiInput.addEventListener('change',async e=>{const file=e.target.files&&e.target.files[0];if(!file)return;try{const events=MidiCodec.parse(await file.arrayBuffer());if(!events.length){showToast('No notes found in MIDI');return;}menuModal.classList.remove('open');autoFlow=false;document.getElementById('btn-auto-flow').classList.remove('active');measures=[[]];midiPlayer={active:true,events,idx:0,start:performance.now()};document.getElementById('btn-stop-midi').style.display='inline-flex';showToast(`Playing ${file.name}`);}catch(err){showToast('Invalid MIDI file');}finally{midiInput.value='';}});
+midiInput.addEventListener('change',async e=>{const file=e.target.files&&e.target.files[0];if(!file)return;try{if(!/\\.midi?$/i.test(file.name)){showToast('Please choose a .mid or .midi file');return;}const events=MidiCodec.parse(await file.arrayBuffer());if(!events.length){showToast('No notes found in MIDI');return;}menuModal.classList.remove('open');autoFlow=false;document.getElementById('btn-auto-flow').classList.remove('active');measures=[[]];midiPlayer={active:true,events,idx:0,start:performance.now()};document.getElementById('btn-stop-midi').style.display='inline-flex';showToast(`Playing ${file.name}`);}catch(err){showToast('Invalid MIDI file');}finally{midiInput.value='';}});
 document.getElementById('privacy-link').addEventListener('click',e=>{e.preventDefault();showToast('Privacy policy file is not included in this HTML.');});
 window.addEventListener('resize',resize);resize();requestAnimationFrame(loop);
 </script>
