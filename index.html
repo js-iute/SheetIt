@@ -111,7 +111,50 @@ class ScoreEngraver{
  static renderFullPageCanvas(measures,scaleName){const measuresPerSystem=4,totalMeasures=Math.max(1,measures.length),numSystems=Math.max(3,Math.ceil(totalMeasures/measuresPerSystem)),pageWidth=1654,headerHeight=240,systemSpacing=210,pageHeight=Math.max(2339,headerHeight+numSystems*systemSpacing+100),canvas=document.createElement('canvas');canvas.width=pageWidth;canvas.height=pageHeight;const c=canvas.getContext('2d');c.fillStyle='#FCFBF8';c.fillRect(0,0,pageWidth,pageHeight);c.strokeStyle='#1E293B';c.lineWidth=3;c.strokeRect(40,40,pageWidth-80,pageHeight-80);c.lineWidth=1;c.strokeRect(48,48,pageWidth-96,pageHeight-96);c.fillStyle='#0F172A';c.textAlign='center';c.font='700 16px sans-serif';c.fillText('T I X O N   S T U D I O   P R O D U C T I O N',pageWidth/2,92);c.font='800 48px serif';c.fillText('SheetIt — Engraved Score',pageWidth/2,148);c.font='500 18px sans-serif';c.fillStyle='#475569';c.fillText(`Tuning: ${scaleName.toUpperCase()} • Moderato • Metric 4/4`,pageWidth/2,184);const marginLeft=96,marginRight=pageWidth-96,lineGap=16;for(let sys=0;sys<numSystems;sys++){const staffTop=headerHeight+30+sys*systemSpacing,bottomLineY=staffTop+4*lineGap;c.fillStyle='#64748B';c.font='italic 600 14px serif';c.textAlign='left';c.fillText(`Bar ${sys*measuresPerSystem+1}`,marginLeft,staffTop-10);c.strokeStyle='#1E293B';c.lineWidth=1.6;for(let l=0;l<5;l++){const y=staffTop+l*lineGap;c.beginPath();c.moveTo(marginLeft,y);c.lineTo(marginRight,y);c.stroke();}c.fillStyle='#0F172A';c.font='68px serif';c.fillText('𝄞',marginLeft+8,bottomLineY-3);const noteStartX=marginLeft+90,usableWidth=marginRight-noteStartX,measureWidth=usableWidth/measuresPerSystem;for(let m=0;m<measuresPerSystem;m++){const measureIdx=sys*measuresPerSystem+m,mX=noteStartX+m*measureWidth;c.strokeStyle='#1E293B';c.lineWidth=1.8;c.beginPath();c.moveTo(mX+measureWidth,staffTop);c.lineTo(mX+measureWidth,bottomLineY);c.stroke();if(measureIdx<measures.length)measures[measureIdx].forEach((n,slotIdx)=>{const x=mX+(slotIdx+.5)*(measureWidth/4),y=bottomLineY-n.step*(lineGap/2);c.save();c.strokeStyle='#0F172A';c.fillStyle='#0F172A';if(n.step<=-2){c.beginPath();c.moveTo(x-12,bottomLineY+lineGap);c.lineTo(x+12,bottomLineY+lineGap);c.stroke();}if(n.isDrum){c.lineWidth=2.5;c.beginPath();c.moveTo(x-6,y-6);c.lineTo(x+6,y+6);c.moveTo(x+6,y-6);c.lineTo(x-6,y+6);c.stroke();}else{c.beginPath();c.ellipse(x,y,8,5.5,-.35,0,Math.PI*2);c.fill();}c.lineWidth=2;c.beginPath();c.moveTo(x+7,y);c.lineTo(x+7,y-36);c.stroke();c.fillStyle='#475569';c.font='600 12px sans-serif';c.textAlign='center';c.fillText(n.isDrum?n.drumType.toUpperCase():n.note,x,bottomLineY+34);c.restore();});}}c.fillStyle='#64748B';c.font='600 14px sans-serif';c.textAlign='center';c.fillText('SheetIt Studio Edition • © TIXON • All Rights Reserved',pageWidth/2,pageHeight-50);return canvas;}
  static buildPdf(canvas){const jpeg=canvas.toDataURL('image/jpeg',.94),binStr=atob(jpeg.split(',')[1]),imgBytes=new Uint8Array(binStr.length);for(let i=0;i<binStr.length;i++)imgBytes[i]=binStr.charCodeAt(i);const pdfW=595,pdfH=Math.round(canvas.height/canvas.width*pdfW),chunks=[];let offset=0;const offsets=[0];function write(str){const b=new Uint8Array(str.length);for(let i=0;i<str.length;i++)b[i]=str.charCodeAt(i)&255;chunks.push(b);offset+=b.length;}write('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');offsets[1]=offset;write('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');offsets[2]=offset;write('2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n');offsets[3]=offset;write(`3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pdfW} ${pdfH}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n`);offsets[4]=offset;write(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${canvas.width} /Height ${canvas.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${imgBytes.length} >>\nstream\n`);chunks.push(imgBytes);offset+=imgBytes.length;write('\nendstream\nendobj\n');const content=`q\n${pdfW} 0 0 ${pdfH} 0 0 cm\n/Im0 Do\nQ\n`;offsets[5]=offset;write(`5 0 obj\n<< /Length ${content.length} >>\nstream\n${content}endstream\nendobj\n`);const xref=offset;write('xref\n0 6\n0000000000 65535 f \n');for(let i=1;i<=5;i++)write(`${String(offsets[i]).padStart(10,'0')} 00000 n \n`);write(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);const finalBytes=new Uint8Array(offset);let ptr=0;for(const c of chunks){finalBytes.set(c,ptr);ptr+=c.length;}return finalBytes;}
 }
-async function exportAndShare(uint8Data,fileName,mimeType){try{const file=new File([uint8Data],fileName,{type:mimeType});if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({title:fileName,files:[file]});showToast('Shared via Mobile Share Sheet');return;}}catch(e){if(e&&e.name==='AbortError')return;}const blob=new Blob([uint8Data],{type:mimeType}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=fileName;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);showToast(`Saved ${fileName}`);}
+async function exportAndShare(uint8Data,fileName,mimeType){
+  // Android WebView does not reliably support anchor downloads. Use Capacitor's
+  // native Filesystem plugin so exports are written to device storage.
+  const cap=window.Capacitor;
+  const plugins=cap&&cap.Plugins;
+  const fs=plugins&&plugins.Filesystem;
+  const native=!!(cap&&typeof cap.isNativePlatform==='function'&&cap.isNativePlatform());
+  if(native&&fs){
+    try{
+      let binary='';
+      for(let i=0;i<uint8Data.length;i+=0x8000)binary+=String.fromCharCode(...uint8Data.subarray(i,Math.min(i+0x8000,uint8Data.length)));
+      const base64=btoa(binary);
+      const saved=await fs.writeFile({path:fileName,data:base64,directory:'DOCUMENTS',recursive:true});
+      const share=plugins.Share;
+      if(share&&typeof share.share==='function'){
+        try{
+          await share.share({title:fileName,text:'SheetIt export',url:saved.uri,dialogTitle:'Save or share '+fileName});
+          showToast('Export saved. Choose an app to share or save it.');
+          return;
+        }catch(shareError){
+          if(shareError&&shareError.name==='AbortError'){showToast('Export saved to Documents');return;}
+        }
+      }
+      showToast('Saved to Documents: '+fileName);
+      return;
+    }catch(error){
+      console.error('Native export failed:',error);
+      showToast('Could not save export. Check storage permissions and try again.');
+      return;
+    }
+  }
+  try{
+    const file=new File([uint8Data],fileName,{type:mimeType});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      await navigator.share({title:fileName,files:[file]});
+      showToast('Shared via Mobile Share Sheet');
+      return;
+    }
+  }catch(e){if(e&&e.name==='AbortError')return;}
+  const blob=new Blob([uint8Data],{type:mimeType}),url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download=fileName;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  showToast('Download requested. If it does not appear, use Share to save the file.');
+}
 const synth=new AudioSynthesizer(),stageCanvas=document.getElementById('stage-canvas'),ctx=stageCanvas.getContext('2d'),noteCanvas=document.getElementById('notation-canvas'),nctx=noteCanvas.getContext('2d');
 let width=0,height=0,nWidth=0,nHeight=0,currentTool='play',autoFlow=true,gravity=.08,bpm=120,activeScale='pentatonic';
 const SCALES={
