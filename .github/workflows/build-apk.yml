@@ -1,0 +1,109 @@
+name: Build SheetIt Android APK
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Java JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Scaffold Capacitor Project & Play Store Assets
+        run: |
+          mkdir -p www
+          cp index.html www/index.html
+
+          cat << 'EOF' > www/manifest.json
+          {
+            "short_name": "SheetIt",
+            "name": "SheetIt — by TIXON",
+            "start_url": "index.html",
+            "display": "standalone",
+            "orientation": "landscape",
+            "background_color": "#08090D",
+            "theme_color": "#08090D"
+          }
+          EOF
+
+          cat << 'EOF' > www/privacy.html
+          <!DOCTYPE html>
+          <html lang="en">
+          <head><meta charset="UTF-8"><title>SheetIt Privacy Policy</title></head>
+          <body style="font-family:sans-serif;max-width:720px;margin:40px auto;padding:0 20px;line-height:1.6;">
+            <h1>Privacy Policy — SheetIt by TIXON</h1>
+            <p>SheetIt operates 100% offline on your device. We do not collect, store, or transmit any personal user data, audio recordings, or analytics.</p>
+          </body>
+          </html>
+          EOF
+
+          cat << 'EOF' > package.json
+          {
+            "name": "sheetit-tixon",
+            "version": "2.0.0",
+            "description": "SheetIt by TIXON - Kinetic Music Studio",
+            "main": "www/index.html",
+            "dependencies": {
+              "@capacitor/android": "^6.1.0",
+              "@capacitor/core": "^6.1.0",
+              "@capacitor/filesystem": "^6.0.0",
+              "@capacitor/share": "^6.0.0"
+            },
+            "devDependencies": {
+              "@capacitor/cli": "^6.1.0"
+            }
+          }
+          EOF
+
+          cat << 'EOF' > capacitor.config.json
+          {
+            "appId": "com.tixon.sheetit",
+            "appName": "SheetIt",
+            "webDir": "www",
+            "bundledWebRuntime": false,
+            "server": {
+              "androidScheme": "https"
+            }
+          }
+          EOF
+
+      - name: Install Capacitor & Generate Android Platform
+        run: |
+          npm install
+          npx cap add android
+          npx cap sync android
+
+      - name: Configure Landscape & Vibration Permissions
+        run: |
+          sed -i 's/<application/<uses-permission android:name="android.permission.VIBRATE" \/>\
+    <application/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="sensorLandscape"/' android/app/src/main/AndroidManifest.xml
+
+      - name: Compile Debug APK & Release AAB Bundle
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug bundleRelease
+
+      - name: Upload Ready-to-Install APK & Play Store AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: SheetIt-TIXON-APK
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/bundle/release/app-release.aab
