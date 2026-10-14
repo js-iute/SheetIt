@@ -112,8 +112,7 @@ class ScoreEngraver{
  static buildPdf(canvas){const jpeg=canvas.toDataURL('image/jpeg',.94),binStr=atob(jpeg.split(',')[1]),imgBytes=new Uint8Array(binStr.length);for(let i=0;i<binStr.length;i++)imgBytes[i]=binStr.charCodeAt(i);const pdfW=595,pdfH=Math.round(canvas.height/canvas.width*pdfW),chunks=[];let offset=0;const offsets=[0];function write(str){const b=new Uint8Array(str.length);for(let i=0;i<str.length;i++)b[i]=str.charCodeAt(i)&255;chunks.push(b);offset+=b.length;}write('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');offsets[1]=offset;write('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');offsets[2]=offset;write('2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n');offsets[3]=offset;write(`3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pdfW} ${pdfH}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n`);offsets[4]=offset;write(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${canvas.width} /Height ${canvas.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${imgBytes.length} >>\nstream\n`);chunks.push(imgBytes);offset+=imgBytes.length;write('\nendstream\nendobj\n');const content=`q\n${pdfW} 0 0 ${pdfH} 0 0 cm\n/Im0 Do\nQ\n`;offsets[5]=offset;write(`5 0 obj\n<< /Length ${content.length} >>\nstream\n${content}endstream\nendobj\n`);const xref=offset;write('xref\n0 6\n0000000000 65535 f \n');for(let i=1;i<=5;i++)write(`${String(offsets[i]).padStart(10,'0')} 00000 n \n`);write(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);const finalBytes=new Uint8Array(offset);let ptr=0;for(const c of chunks){finalBytes.set(c,ptr);ptr+=c.length;}return finalBytes;}
 }
 async function exportAndShare(uint8Data,fileName,mimeType){
-  // Android WebView does not reliably support anchor downloads. Use Capacitor's
-  // native Filesystem plugin so exports are written to device storage.
+  const isMidi=/\\.mid(i)?$/i.test(fileName);
   const cap=window.Capacitor;
   const plugins=cap&&cap.Plugins;
   const fs=plugins&&plugins.Filesystem;
@@ -123,8 +122,15 @@ async function exportAndShare(uint8Data,fileName,mimeType){
       let binary='';
       for(let i=0;i<uint8Data.length;i+=0x8000)binary+=String.fromCharCode(...uint8Data.subarray(i,Math.min(i+0x8000,uint8Data.length)));
       const base64=btoa(binary);
-      const saved=await fs.writeFile({path:fileName,data:base64,directory:'DOCUMENTS',recursive:true});
-      const share=plugins.Share;
+      // MIDI is a local export, not a share action: put it in a visible folder.
+      const path=isMidi?'SheetIt/'+fileName:fileName;
+      await fs.writeFile({path,data:base64,directory:'DOCUMENTS',recursive:true});
+      if(isMidi){
+        showToast('MIDI saved locally: Documents/SheetIt/'+fileName);
+        return;
+      }
+      const saved=await fs.getUri({path,directory:'DOCUMENTS'});
+      const share=plugins&&plugins.Share;
       if(share&&typeof share.share==='function'){
         try{
           await share.share({title:fileName,text:'SheetIt export',url:saved.uri,dialogTitle:'Save or share '+fileName});
@@ -142,18 +148,21 @@ async function exportAndShare(uint8Data,fileName,mimeType){
       return;
     }
   }
-  try{
-    const file=new File([uint8Data],fileName,{type:mimeType});
-    if(navigator.canShare&&navigator.canShare({files:[file]})){
-      await navigator.share({title:fileName,files:[file]});
-      showToast('Shared via Mobile Share Sheet');
-      return;
-    }
-  }catch(e){if(e&&e.name==='AbortError')return;}
+  // On a normal browser, trigger a file download rather than opening the share sheet for MIDI.
+  if(!isMidi){
+    try{
+      const file=new File([uint8Data],fileName,{type:mimeType});
+      if(navigator.canShare&&navigator.canShare({files:[file]})){
+        await navigator.share({title:fileName,files:[file]});
+        showToast('Shared via Mobile Share Sheet');
+        return;
+      }
+    }catch(e){if(e&&e.name==='AbortError')return;}
+  }
   const blob=new Blob([uint8Data],{type:mimeType}),url=URL.createObjectURL(blob),a=document.createElement('a');
   a.href=url;a.download=fileName;document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
-  showToast('Download requested. If it does not appear, use Share to save the file.');
+  showToast(isMidi?'MIDI download requested. Check your Downloads folder.':'Download requested. If it does not appear, try again.');
 }
 const synth=new AudioSynthesizer(),stageCanvas=document.getElementById('stage-canvas'),ctx=stageCanvas.getContext('2d'),noteCanvas=document.getElementById('notation-canvas'),nctx=noteCanvas.getContext('2d');
 let width=0,height=0,nWidth=0,nHeight=0,currentTool='play',autoFlow=true,gravity=.08,bpm=120,activeScale='pentatonic';
