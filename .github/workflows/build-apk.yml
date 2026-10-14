@@ -90,8 +90,7 @@ jobs:
 
       - name: Configure Landscape & Vibration Permissions
         run: |
-          sed -i 's/<application/<uses-permission android:name="android.permission.VIBRATE" \/>\
-    <application/' android/app/src/main/AndroidManifest.xml
+          sed -i '/<application/i\    <uses-permission android:name="android.permission.VIBRATE" />' android/app/src/main/AndroidManifest.xml
           sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="sensorLandscape"/' android/app/src/main/AndroidManifest.xml
 
       - name: Compile Debug APK & Release AAB Bundle
