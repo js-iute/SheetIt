@@ -41,16 +41,7 @@ jobs:
           }
           EOF
 
-          cat << 'EOF' > www/privacy.html
-          <!DOCTYPE html>
-          <html lang="en">
-          <head><meta charset="UTF-8"><title>SheetIt Privacy Policy</title></head>
-          <body style="font-family:sans-serif;max-width:720px;margin:40px auto;padding:0 20px;line-height:1.6;">
-            <h1>Privacy Policy — SheetIt by TIXON</h1>
-            <p>SheetIt operates 100% offline on your device. We do not collect, store, or transmit any personal user data, audio recordings, or analytics.</p>
-          </body>
-          </html>
-          EOF
+          cp privacy.html www/privacy.html
 
           cat << 'EOF' > package.json
           {
